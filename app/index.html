@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kane DLSS</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="theme-dark">
+  <header class="topbar" id="titlebar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <span class="brand-name">Kane DLSS</span>
+    </div>
+
+    <div class="mode-tabs" id="mode-tabs">
+      <button type="button" class="mode-tab active" data-mode="generate">Générer</button>
+      <button type="button" class="mode-tab" data-mode="enhance">Améliorer</button>
+    </div>
+
+    <div class="drag-region"></div>
+
+    <div class="status-cluster">
+      <div class="pill" id="comfy-pill" title="État du moteur ComfyUI local">
+        <span class="dot" id="comfy-dot"></span>
+        <span id="comfy-label">ComfyUI : vérification…</span>
+      </div>
+      <div class="gpu-box" id="gpu-box" title="Utilisation GPU / VRAM">
+        <div class="gpu-head">
+          <span id="gpu-name">GPU NVIDIA</span>
+          <span id="gpu-vram">-- / -- Go</span>
+        </div>
+        <div class="gpu-bar"><div class="gpu-fill" id="gpu-fill"></div></div>
+      </div>
+      <button class="btn btn-ghost" id="btn-free-vram" title="Décharger les modèles de la VRAM">Libérer VRAM</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="panel controls-panel">
+
+      <div class="tab-pane" id="pane-generate">
+        <div class="control-group">
+          <div class="gen-frames-head">
+            <label class="group-label">Images de début &amp; de fin (FL2VA)</label>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-gen-loop" title="Copier l'image de début en image de fin pour une boucle">= Boucle</button>
+          </div>
+          <div class="gen-frames-grid">
+            <div class="img-drop" id="drop-first">
+              <img class="img-thumb hidden" id="thumb-first" alt="Début" />
+              <div class="img-drop-placeholder" id="ph-first">
+                <strong>Début</strong>
+                <span>Glisser ou cliquer</span>
+              </div>
+              <button type="button" class="img-clear hidden" id="clr-first" title="Retirer">×</button>
+            </div>
+            <div class="img-drop" id="drop-last">
+              <img class="img-thumb hidden" id="thumb-last" alt="Fin" />
+              <div class="img-drop-placeholder" id="ph-last">
+                <strong>Fin (optionnel)</strong>
+                <span>Glisser ou cliquer</span>
+              </div>
+              <button type="button" class="img-clear hidden" id="clr-last" title="Retirer">×</button>
+            </div>
+          </div>
+          <div class="meta-tags hidden" id="gen-img-meta"></div>
+        </div>
+
+        <div class="control-group">
+          <label class="group-label" for="txt-gen-prompt">Prompt</label>
+          <textarea id="txt-gen-prompt" class="gen-prompt" rows="4" placeholder="Décrivez le mouvement, la caméra fixe, la boucle…"></textarea>
+        </div>
+
+        <div class="control-group">
+          <label class="group-label">Durée (24 i/s)</label>
+          <div class="segmented" id="gen-dur-group">
+            <button type="button" class="seg-btn" data-dur="5">5 s<span>124 img</span></button>
+            <button type="button" class="seg-btn active" data-dur="8">8 s<span>192 img</span></button>
+            <button type="button" class="seg-btn" data-dur="10">10 s<span>243 img</span></button>
+            <button type="button" class="seg-btn" data-dur="12">12 s<span>294 img</span></button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="group-label">Qualité du brouillon MiniMax H3</label>
+          <div class="preset-grid" id="gen-qual-group">
+            <button type="button" class="preset-card" data-qual="turbo">
+              <strong>Rapide (Turbo · 8 steps)</strong>
+              <span>euler · shift 8 · idéal pour tester un prompt vite</span>
+            </button>
+            <button type="button" class="preset-card active" data-qual="standard">
+              <strong>Standard (22 steps)</strong>
+              <span>res_multistep · shift 11 · meilleure boucle FL2VA</span>
+            </button>
+            <button type="button" class="preset-card" data-qual="hq">
+              <strong>Haute qualité (28 steps)</strong>
+              <span>res_multistep · shift 12 · détails maximum</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="control-group dlss-gen-card">
+          <label class="group-label">Niveau Kane DLSS (après génération)</label>
+          <div class="segmented segmented-5" id="gen-dlss-group">
+            <button type="button" class="seg-btn active" data-dlss="off">Off<span>768p</span></button>
+            <button type="button" class="seg-btn" data-dlss="faithful">Léger<span>0.20</span></button>
+            <button type="button" class="seg-btn" data-dlss="balanced">Équilibré<span>0.50</span></button>
+            <button type="button" class="seg-btn" data-dlss="max">Max<span>1.00</span></button>
+            <button type="button" class="seg-btn" data-dlss="multizone">4 Zones<span>Auto</span></button>
+          </div>
+          <div class="dlss-gen-sub hidden" id="gen-dlss-sub">
+            <div class="segmented segmented-3" id="gen-dlss-target-group">
+              <button type="button" class="seg-btn" data-target="1080P">1080P<span>HD</span></button>
+              <button type="button" class="seg-btn active" data-target="2K">2K<span>1440p</span></button>
+              <button type="button" class="seg-btn" data-target="4K">4K<span>2160p</span></button>
+            </div>
+            <div class="segmented segmented-3" id="gen-rife-group">
+              <button type="button" class="seg-btn active" data-fps="0">RIFE Off<span>24 i/s</span></button>
+              <button type="button" class="seg-btn" data-fps="30">30 i/s<span>RIFE IA</span></button>
+              <button type="button" class="seg-btn" data-fps="60">60 i/s<span>RIFE IA</span></button>
+            </div>
+          </div>
+        </div>
+
+        <details class="advanced-box">
+          <summary>Paramètres avancés FL2VA</summary>
+          <div class="advanced-body">
+            <div class="field-row">
+              <label for="sel-gen-unet">Modèle MiniMax H3 (brouillon)</label>
+              <select id="sel-gen-unet"></select>
+            </div>
+            <div class="gen-adv-grid">
+              <div class="field-row">
+                <label for="inp-gen-steps">Steps</label>
+                <input type="number" id="inp-gen-steps" min="4" max="50" value="22" />
+              </div>
+              <div class="field-row">
+                <label for="sel-gen-sampler">Sampler</label>
+                <select id="sel-gen-sampler">
+                  <option value="res_multistep" selected>res_multistep</option>
+                  <option value="euler">euler</option>
+                </select>
+              </div>
+              <div class="field-row">
+                <label for="inp-gen-shift-v">Shift vidéo</label>
+                <input type="number" id="inp-gen-shift-v" min="1" max="20" step="0.5" value="11" />
+              </div>
+              <div class="field-row">
+                <label for="inp-gen-shift-a">Shift audio</label>
+                <input type="number" id="inp-gen-shift-a" min="1" max="10" step="0.5" value="3" />
+              </div>
+            </div>
+            <div class="field-row">
+              <label for="inp-gen-seed">Seed (0 = aléatoire)</label>
+              <input type="number" id="inp-gen-seed" min="0" value="0" />
+            </div>
+          </div>
+        </details>
+
+        <div class="action-bar">
+          <button type="button" class="btn btn-primary" id="btn-generate">Générer la vidéo (FL2VA)</button>
+          <button type="button" class="btn btn-danger hidden" id="btn-gen-cancel">Annuler</button>
+        </div>
+      </div>
+
+      <div class="tab-pane hidden" id="pane-enhance">
+      <div class="dropzone" id="dropzone">
+        <div class="dropzone-icon">▶</div>
+        <div class="dropzone-title" id="dropzone-title">Glissez une vidéo ici</div>
+        <div class="dropzone-sub" id="dropzone-sub">MP4, MKV, WebM, MOV — ou cliquez pour parcourir</div>
+        <button class="btn btn-secondary" id="btn-pick-video" type="button">Choisir une vidéo…</button>
+      </div>
+
+      <div class="video-meta hidden" id="video-meta">
+        <div class="meta-name" id="meta-name"></div>
+        <div class="meta-tags" id="meta-tags"></div>
+      </div>
+
+      <div class="control-group">
+        <label class="group-label">Résolution cible</label>
+        <div class="segmented" id="target-group">
+          <button type="button" class="seg-btn" data-target="1080P">1080P<span>1920×1080</span></button>
+          <button type="button" class="seg-btn active" data-target="2K">2K<span>2560×1440</span></button>
+          <button type="button" class="seg-btn" data-target="4K">4K<span>3840×2160</span></button>
+          <button type="button" class="seg-btn" data-target="Original">Original<span>Natifs</span></button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label class="group-label">Mode NVlabs (intensité neuronale)</label>
+        <div class="preset-grid" id="preset-group">
+          <button type="button" class="preset-card active" data-preset="faithful">
+            <strong>Fidèle / Boucle</strong>
+            <span>1 step · denoise 0.20 · garde le mouvement &amp; la boucle</span>
+          </button>
+          <button type="button" class="preset-card" data-preset="balanced">
+            <strong>Équilibré</strong>
+            <span>2 steps · denoise 0.50 · plus de micro-détails</span>
+          </button>
+          <button type="button" class="preset-card" data-preset="max">
+            <strong>DLSS 5 Max</strong>
+            <span>3 steps · denoise 1.00 · recette NVlabs complète</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label class="group-label">Fluidité IA — RIFE <span class="muted-inline" id="rife-model-tag"></span></label>
+        <div class="segmented segmented-3" id="rife-group">
+          <button type="button" class="seg-btn active" data-fps="0">Off<span>Source</span></button>
+          <button type="button" class="seg-btn" data-fps="30">30 i/s<span>RIFE IA</span></button>
+          <button type="button" class="seg-btn" data-fps="60">60 i/s<span>RIFE IA</span></button>
+        </div>
+        <label class="check-label hidden" id="rife-only-wrap">
+          <input type="checkbox" id="chk-rife-only" />
+          <span>RIFE uniquement (sans NVlabs — ultra rapide)</span>
+        </label>
+      </div>
+
+      <div class="control-group multizone-card">
+        <label class="check-label">
+          <input type="checkbox" id="chk-multizone" />
+          <span><strong>Mode Multi-Zones (Décor · Corps · Tête · Yeux)</strong></span>
+        </label>
+        <div class="multizone-body hidden" id="multizone-body">
+          <div class="roi-meta-row">
+            <button type="button" class="btn btn-secondary" id="btn-preview-zones">Aperçu des 4 zones</button>
+            <button type="button" class="btn btn-ghost hidden" id="btn-hide-zones">Masquer aperçu</button>
+          </div>
+          <div class="zone-legend" id="zone-legend">
+            <span class="z-chip z-bg">Décor</span>
+            <span class="z-chip z-body">Corps</span>
+            <span class="z-chip z-head">Tête</span>
+            <span class="z-chip z-eyes">Yeux</span>
+          </div>
+
+          <div class="zone-row" data-zone="bg">
+            <div class="zone-head">
+              <label class="check-label"><input type="checkbox" id="z-bg-on" checked /><span class="z-dot z-bg"></span><strong>Décor</strong></label>
+              <span class="zone-vals" id="z-bg-vals">denoise 1.00 · LoRA 1.00</span>
+            </div>
+            <div class="zone-sliders">
+              <label>Denoise <input type="range" id="z-bg-denoise" min="0" max="1" step="0.05" value="1.00" /></label>
+              <label>LoRA <input type="range" id="z-bg-lora" min="0" max="1.5" step="0.05" value="1.00" /></label>
+            </div>
+          </div>
+
+          <div class="zone-row" data-zone="body">
+            <div class="zone-head">
+              <label class="check-label"><input type="checkbox" id="z-body-on" checked /><span class="z-dot z-body"></span><strong>Corps</strong></label>
+              <span class="zone-vals" id="z-body-vals">denoise 0.50 · LoRA 0.85</span>
+            </div>
+            <div class="zone-sliders">
+              <label>Denoise <input type="range" id="z-body-denoise" min="0" max="1" step="0.05" value="0.50" /></label>
+              <label>LoRA <input type="range" id="z-body-lora" min="0" max="1.5" step="0.05" value="0.85" /></label>
+            </div>
+          </div>
+
+          <div class="zone-row" data-zone="head">
+            <div class="zone-head">
+              <label class="check-label"><input type="checkbox" id="z-head-on" checked /><span class="z-dot z-head"></span><strong>Tête / Visage</strong></label>
+              <span class="zone-vals" id="z-head-vals">denoise 0.20 · LoRA 0.65</span>
+            </div>
+            <div class="zone-sliders">
+              <label>Denoise <input type="range" id="z-head-denoise" min="0" max="1" step="0.05" value="0.20" /></label>
+              <label>LoRA <input type="range" id="z-head-lora" min="0" max="1.5" step="0.05" value="0.65" /></label>
+            </div>
+          </div>
+
+          <div class="zone-row" data-zone="eyes">
+            <div class="zone-head">
+              <label class="check-label"><input type="checkbox" id="z-eyes-on" checked /><span class="z-dot z-eyes"></span><strong>Yeux</strong></label>
+              <span class="zone-vals" id="z-eyes-vals">denoise 0.20 · LoRA 0.90</span>
+            </div>
+            <div class="zone-sliders">
+              <label>Denoise <input type="range" id="z-eyes-denoise" min="0" max="1" step="0.05" value="0.20" /></label>
+              <label>LoRA <input type="range" id="z-eyes-lora" min="0" max="1.5" step="0.05" value="0.90" /></label>
+            </div>
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="rng-mz-feather">Fondu entre les zones</label>
+              <span id="val-mz-feather">14 px</span>
+            </div>
+            <input type="range" id="rng-mz-feather" min="4" max="36" step="2" value="14" />
+          </div>
+        </div>
+      </div>
+
+      <div class="control-group roi-card">
+        <label class="check-label roi-toggle">
+          <input type="checkbox" id="chk-roi" />
+          <span><strong>Ne traiter qu’une zone (Yeux / Visage)</strong></span>
+        </label>
+        <div class="roi-options hidden" id="roi-options">
+          <p class="roi-hint">Tracez ou ajustez le cadre vert directement sur la vidéo <strong>Avant</strong> autour des yeux. Tout le reste de la vidéo restera intact.</p>
+          <div class="roi-meta-row">
+            <button type="button" class="btn btn-secondary" id="btn-detect-eyes">Auto Yeux</button>
+            <button type="button" class="btn btn-secondary" id="btn-detect-face">Auto Visage</button>
+            <button type="button" class="btn btn-ghost" id="btn-roi-reset">Recentrer</button>
+          </div>
+          <div class="roi-meta-row">
+            <span class="meta-tag" id="roi-coords">Zone : --</span>
+          </div>
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="rng-roi-feather">Fondu doux des bords</label>
+              <span id="val-roi-feather">28 %</span>
+            </div>
+            <input type="range" id="rng-roi-feather" min="5" max="45" step="1" value="28" />
+          </div>
+          <div class="field-row">
+            <label for="sel-roi-target">Finesse du patch yeux</label>
+            <select id="sel-roi-target">
+              <option value="Original" selected>Rapide (768px dédié aux yeux)</option>
+              <option value="1080P">Ultra-fin (1080P sur le visage)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="control-group inline-check">
+        <label class="check-label">
+          <input type="checkbox" id="chk-lock-endpoints" checked />
+          <span>Verrouiller 1re et dernière image (recommandé pour les boucles)</span>
+        </label>
+      </div>
+
+      <div class="control-group inline-check">
+        <label class="check-label">
+          <input type="checkbox" id="chk-auto-free-vram" checked />
+          <span>Libérer la VRAM automatiquement à la fin</span>
+        </label>
+      </div>
+
+      <div class="control-group inline-check">
+        <label class="check-label">
+          <input type="checkbox" id="chk-same-folder" checked />
+          <span>Enregistrer dans le même dossier que la vidéo source</span>
+        </label>
+      </div>
+
+      <div class="control-group output-dir-row hidden" id="output-dir-row">
+        <input type="text" id="input-output-dir" readonly />
+        <button type="button" class="btn btn-secondary" id="btn-pick-out">Dossier…</button>
+      </div>
+
+      <details class="advanced-box">
+        <summary>Réglages avancés</summary>
+        <div class="advanced-body">
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="rng-denoise">Refine Strength (denoise)</label>
+              <span id="val-denoise">0.20 (1 step)</span>
+            </div>
+            <input type="range" id="rng-denoise" min="0" max="1" step="0.05" value="0.20" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="rng-strength">Force de la LoRA NVlabs</label>
+              <span id="val-strength">0.85</span>
+            </div>
+            <input type="range" id="rng-strength" min="0" max="1.5" step="0.05" value="0.85" />
+          </div>
+
+          <div class="field-row">
+            <label for="txt-prompt">Prompt optionnel (laisser vide = préservation fidèle)</label>
+            <textarea id="txt-prompt" rows="2" placeholder="Ex. : Painterly fantasy portrait, crisp silk fabric and hair strands, constant lighting…"></textarea>
+          </div>
+
+          <div class="field-row">
+            <label for="sel-unet">Modèle MiniMax H3 (non-Turbo recommandé)</label>
+            <select id="sel-unet"></select>
+          </div>
+
+          <div class="field-row">
+            <label for="sel-lora">LoRA NVlabs Open-H3-Regenerate</label>
+            <select id="sel-lora"></select>
+          </div>
+
+          <div class="field-row">
+            <label for="sel-upscaler">Upscaler latent 3D</label>
+            <select id="sel-upscaler"></select>
+          </div>
+
+          <div class="toggles-row">
+            <label class="check-label"><input type="checkbox" id="chk-spatial-tiling" checked /><span>Tiling spatial (VRAM)</span></label>
+            <label class="check-label"><input type="checkbox" id="chk-temporal-chunking" checked /><span>Découpage temporel</span></label>
+          </div>
+        </div>
+      </details>
+
+      <div class="action-bar">
+        <button type="button" class="btn btn-primary" id="btn-convert" disabled>Convertir avec Kane DLSS</button>
+        <button type="button" class="btn btn-danger hidden" id="btn-cancel">Annuler</button>
+      </div>
+      </div>
+    </section>
+
+    <section class="panel preview-panel">
+      <div class="preview-header">
+        <div class="view-tabs" id="view-tabs">
+          <button type="button" class="tab-btn active" data-view="before">Avant</button>
+          <button type="button" class="tab-btn" data-view="after" id="tab-after" disabled>Après (Kane DLSS)</button>
+          <button type="button" class="tab-btn" data-view="split" id="tab-split" disabled>Côte à côte</button>
+        </div>
+        <div class="preview-actions">
+          <button type="button" class="btn btn-ghost hidden" id="btn-open-output">Ouvrir la vidéo</button>
+          <button type="button" class="btn btn-ghost hidden" id="btn-show-folder">Afficher le dossier</button>
+        </div>
+      </div>
+
+      <div class="stage" id="stage" data-view="before">
+        <div class="empty-stage" id="empty-stage">
+          <div class="empty-badge">MiniMax H3 · NVlabs DLSS 5 · RIFE 60 i/s</div>
+          <h2>Prêt à générer ou sublimer vos vidéos</h2>
+          <p>Ajoutez une image de début/fin à gauche pour générer en FL2VA (Fill &amp; Crop, sans son), ou basculez sur <strong>Améliorer</strong> pour convertir un MP4.</p>
+        </div>
+
+        <div class="live-preview-slot hidden" id="live-preview-slot">
+          <span class="slot-tag tag-live"><span class="live-dot"></span>APERÇU ANIMÉ EN DIRECT</span>
+          <img id="live-preview-img" alt="Aperçu en direct de la génération" />
+          <video id="live-preview-vid" class="hidden" autoplay loop muted playsinline></video>
+        </div>
+
+        <div class="video-slot before-slot hidden" id="before-slot">
+          <span class="slot-tag">AVANT</span>
+          <div class="video-wrap" id="before-wrap">
+            <video id="vid-before" controls loop playsinline></video>
+            <img class="zones-preview-img hidden" id="zones-preview-img" alt="Aperçu des 4 zones" />
+            <div class="roi-overlay hidden" id="roi-overlay" title="Glissez pour encadrer les yeux">
+              <div class="roi-box" id="roi-box">
+                <span class="roi-label">Zone Yeux</span>
+                <span class="roi-handle nw" data-handle="nw"></span>
+                <span class="roi-handle ne" data-handle="ne"></span>
+                <span class="roi-handle sw" data-handle="sw"></span>
+                <span class="roi-handle se" data-handle="se"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="video-slot after-slot hidden" id="after-slot">
+          <span class="slot-tag tag-after">APRÈS · KANE DLSS</span>
+          <video id="vid-after" controls loop playsinline></video>
+        </div>
+      </div>
+
+      <div class="progress-card" id="progress-card">
+        <div class="progress-head">
+          <span id="status-text">En attente d’une vidéo…</span>
+          <span id="status-pct">0 %</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+        <div class="result-banner hidden" id="result-banner"></div>
+        <details class="log-box">
+          <summary>Journal du moteur</summary>
+          <pre id="engine-log"></pre>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

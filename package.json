@@ -1,0 +1,81 @@
+{
+  "name": "kane-dlss",
+  "productName": "Kane DLSS",
+  "version": "1.0.0",
+  "description": "Kane DLSS — Super Résolution neuronale vidéo (NVlabs Open-H3-Regenerate-2K) via ComfyUI local",
+  "main": "main.cjs",
+  "private": true,
+  "author": "Kane",
+  "homepage": "https://github.com/Kaynegiordano/KaneDLSS",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kaynegiordano/KaneDLSS.git"
+  },
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^44.7.2",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "com.kane.kanedlss",
+    "productName": "Kane DLSS",
+    "executableName": "KaneDLSS",
+    "copyright": "Kane",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "comfy-engine.cjs",
+      "video-pipeline.cjs",
+      "rife-worker.py",
+      "detect-roi.py",
+      "segment-zones.py",
+      "app/**/*"
+    ],
+    "asarUnpack": [
+      "rife-worker.py",
+      "detect-roi.py",
+      "segment-zones.py"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "KaneDLSS-Setup-${version}.${ext}",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Kane DLSS",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "language": "1036"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Kaynegiordano",
+        "repo": "KaneDLSS",
+        "releaseType": "release"
+      }
+    ]
+  }
+}
