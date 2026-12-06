@@ -849,6 +849,7 @@ $('btn-generate').addEventListener('click', async () => {
         },
         rifeFps: state.rifeFps,
         rifeOnly: false,
+        noAudio: true,
         sameFolder: $('chk-same-folder').checked,
         outputDir: $('input-output-dir').value,
       });
@@ -923,6 +924,7 @@ $('btn-convert').addEventListener('click', async () => {
       },
       rifeFps: state.rifeFps,
       rifeOnly: state.rifeOnly,
+      noAudio: Boolean($('chk-no-audio')?.checked),
       sameFolder: $('chk-same-folder').checked,
       outputDir: $('input-output-dir').value,
     });

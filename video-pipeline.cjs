@@ -367,13 +367,49 @@ function buildComfyPrompt({
   return graph;
 }
 
-async function finalizeVideo({ renderedPath, sourceInfo, target, outputPath, roiPlan = null }) {
+function resolveTargetDims(sourceInfo, target) {
+  const sw = Math.max(2, Number(sourceInfo?.width) || 1280);
+  const sh = Math.max(2, Number(sourceInfo?.height) || 720);
+  const longMap = { '1080P': 1920, '2K': 2560, '4K': 3840 };
+  const targetLong = longMap[String(target || '').toUpperCase()];
+  if (!targetLong) return { width: sw, height: sh };
+  const landscape = sw >= sh;
+  const ratio = landscape ? (sh / sw) : (sw / sh);
+  const even = v => Math.max(2, Math.round(v / 2) * 2);
+  if (landscape) {
+    return { width: even(targetLong), height: even(targetLong * ratio) };
+  }
+  return { width: even(targetLong * ratio), height: even(targetLong) };
+}
+
+async function finalizeVideo({ renderedPath, sourceInfo, target, outputPath, roiPlan = null, noAudio = false }) {
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   const ffmpeg = findBinary('ffmpeg');
+  const keepAudio = Boolean(sourceInfo.hasAudio && !noAudio);
 
   if (roiPlan) {
-    // Composite ONLY the soft-feathered ROI patch onto the untouched original video
-    const { ctxX, ctxY, ctxW, ctxH, localX, localY, localW, localH, sigma } = roiPlan;
+    // Upscale base canvas to target (1080P / 2K / 4K / Original) and composite soft-feathered ROI patch
+    const dims = resolveTargetDims(sourceInfo, target);
+    const outW = dims.width;
+    const outH = dims.height;
+    const sx = outW / sourceInfo.width;
+    const sy = outH / sourceInfo.height;
+    const even = v => Math.max(2, Math.round(v / 2) * 2);
+
+    const ctxX = Math.max(0, Math.min(outW - 2, Math.round(roiPlan.ctxX * sx)));
+    const ctxY = Math.max(0, Math.min(outH - 2, Math.round(roiPlan.ctxY * sy)));
+    const ctxW = Math.min(outW - ctxX, even(roiPlan.ctxW * sx));
+    const ctxH = Math.min(outH - ctxY, even(roiPlan.ctxH * sy));
+    const localX = Math.max(0, Math.min(ctxW - 2, Math.round(roiPlan.localX * sx)));
+    const localY = Math.max(0, Math.min(ctxH - 2, Math.round(roiPlan.localY * sy)));
+    const localW = Math.min(ctxW - localX, Math.max(2, Math.round(roiPlan.localW * sx)));
+    const localH = Math.min(ctxH - localY, Math.max(2, Math.round(roiPlan.localH * sy)));
+    const sigma = Math.max(2, Math.round((roiPlan.sigma || 8) * Math.max(sx, sy)));
+
+    const bgChain = (outW !== sourceInfo.width || outH !== sourceInfo.height)
+      ? `[0:v]scale=${outW}:${outH}:flags=lanczos,setsar=1,setpts=PTS-STARTPTS[bg]`
+      : `[0:v]setpts=PTS-STARTPTS[bg]`;
+
     const filter = [
       `color=c=black:s=${ctxW}x${ctxH}:r=${sourceInfo.fps}:d=0.1,` +
         `format=gray,` +
@@ -382,7 +418,7 @@ async function finalizeVideo({ renderedPath, sourceInfo, target, outputPath, roi
         `loop=loop=-1:size=1:start=0[mask]`,
       `[1:v]scale=${ctxW}:${ctxH}:flags=lanczos,setsar=1,trim=end_frame=${sourceInfo.nbFrames},setpts=PTS-STARTPTS,format=rgba[fg]`,
       `[fg][mask]alphamerge=shortest=1[patch]`,
-      `[0:v]setpts=PTS-STARTPTS[bg]`,
+      bgChain,
       `[bg][patch]overlay=x=${ctxX}:y=${ctxY}:shortest=1:format=auto[outv]`,
     ].join(';');
 
@@ -393,8 +429,10 @@ async function finalizeVideo({ renderedPath, sourceInfo, target, outputPath, roi
       '-filter_complex', filter,
       '-map', '[outv]',
     ];
-    if (sourceInfo.hasAudio) {
+    if (keepAudio) {
       args.push('-map', '0:a:0?', '-c:a', 'copy');
+    } else {
+      args.push('-an');
     }
     args.push(
       '-frames:v', String(sourceInfo.nbFrames),
@@ -424,11 +462,11 @@ async function finalizeVideo({ renderedPath, sourceInfo, target, outputPath, roi
   }
 
   const args = ['-y', '-i', renderedPath];
-  if (sourceInfo.hasAudio) {
+  if (keepAudio) {
     args.push('-i', sourceInfo.path);
   }
   args.push('-map', '0:v:0');
-  if (sourceInfo.hasAudio) {
+  if (keepAudio) {
     args.push('-map', '1:a:0?');
   }
 
@@ -446,8 +484,10 @@ async function finalizeVideo({ renderedPath, sourceInfo, target, outputPath, roi
     args.push('-c:v', 'copy');
   }
 
-  if (sourceInfo.hasAudio) {
+  if (keepAudio) {
     args.push('-c:a', 'copy', '-shortest');
+  } else {
+    args.push('-an');
   }
   args.push('-movflags', '+faststart', outputPath);
 
@@ -475,6 +515,7 @@ function interpolateWithRife({
   targetFps,
   comfyDir,
   rifeModelPath,
+  noAudio = false,
   onProgress,
   onLog,
   abortSignal,
@@ -482,11 +523,17 @@ function interpolateWithRife({
   return new Promise(async (resolve, reject) => {
     try {
       const info = await probeVideo(inputPath);
+      const keepAudio = Boolean(info.hasAudio && !noAudio);
       const fpsOut = Number(targetFps);
       if (!(fpsOut > info.fps * 1.001)) {
-        // Already at or above target FPS: just copy
+        // Already at or above target FPS: copy video (strip audio if requested)
         fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-        fs.copyFileSync(inputPath, outputPath);
+        if (noAudio && info.hasAudio) {
+          const ffmpeg = findBinary('ffmpeg');
+          await execFileAsync(ffmpeg, ['-y', '-v', 'error', '-i', inputPath, '-map', '0:v:0', '-c:v', 'copy', '-an', '-movflags', '+faststart', outputPath], 120000);
+        } else {
+          fs.copyFileSync(inputPath, outputPath);
+        }
         return resolve(await probeVideo(outputPath));
       }
 
@@ -535,10 +582,10 @@ function interpolateWithRife({
         '-r', String(fpsOut),
         '-i', '-',
       ];
-      if (info.hasAudio) {
+      if (keepAudio) {
         encArgs.push('-i', inputPath, '-map', '0:v:0', '-map', '1:a:0?', '-c:a', 'copy', '-shortest');
       } else {
-        encArgs.push('-map', '0:v:0');
+        encArgs.push('-map', '0:v:0', '-an');
       }
       encArgs.push(
         '-c:v', 'libx264',
@@ -783,14 +830,15 @@ async function compositeWithMask({
   return probeVideo(outputPath);
 }
 
-async function remuxWithAudio(videoPath, sourceInfo, outputPath) {
+async function remuxWithAudio(videoPath, sourceInfo, outputPath, noAudio = false) {
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   const ffmpeg = findBinary('ffmpeg');
+  const keepAudio = Boolean(sourceInfo.hasAudio && !noAudio);
   const args = ['-y', '-v', 'error', '-i', videoPath];
-  if (sourceInfo.hasAudio) {
+  if (keepAudio) {
     args.push('-i', sourceInfo.path, '-map', '0:v:0', '-map', '1:a:0?', '-c:v', 'copy', '-c:a', 'copy', '-shortest');
   } else {
-    args.push('-map', '0:v:0', '-c:v', 'copy');
+    args.push('-map', '0:v:0', '-c:v', 'copy', '-an');
   }
   args.push('-movflags', '+faststart', outputPath);
   await execFileAsync(ffmpeg, args, 120000);
@@ -1022,6 +1070,7 @@ module.exports = {
   detectRoiInVideo,
   segmentZonesInVideo,
   scaleBaseVideo,
+  resolveTargetDims,
   compositeWithMask,
   remuxWithAudio,
   makeTempWorkDir,

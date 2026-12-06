@@ -21,6 +21,7 @@ const {
   detectRoiInVideo,
   segmentZonesInVideo,
   scaleBaseVideo,
+  resolveTargetDims,
   compositeWithMask,
   remuxWithAudio,
   makeTempWorkDir,
@@ -465,25 +466,40 @@ ipcMain.handle('start-convert', async (_ev, req) => {
     const info = await probeVideo(req.videoPath);
     const rifeFps = Number(req.rifeFps) || 0;
     const rifeOnly = Boolean(req.rifeOnly);
+    const noAudio = Boolean(req.noAudio);
 
     if (rifeOnly) {
       if (!(rifeFps > 0)) {
         throw new Error('Choisissez 30 i/s ou 60 i/s pour utiliser le mode RIFE seul.');
       }
+      const dims = resolveTargetDims(info, req.target);
+      const needScale = dims.width !== info.width || dims.height !== info.height;
+      let rifeInputPath = info.path;
+      if (needScale) {
+        send('convert-status', { phase: 'prepare', percent: 3, text: `Agrandissement ${dims.width}×${dims.height} avant RIFE IA…` });
+        const scaledPath = path.join(workDir, 'rife_scaled.mp4');
+        await scaleBaseVideo(info, dims.width, dims.height, scaledPath);
+        rifeInputPath = noAudio ? scaledPath : path.join(workDir, 'rife_scaled_av.mp4');
+        if (!noAudio) {
+          await remuxWithAudio(scaledPath, info, rifeInputPath, false);
+        }
+      }
+      const tagRife = needScale ? `${req.target}_RIFE_${rifeFps}fps` : `RIFE_${rifeFps}fps`;
       const finalOutputPath = buildOutputPath(
         info.path,
         req.sameFolder ? path.dirname(info.path) : (req.outputDir || DEFAULT_OUTPUT_DIR),
-        `RIFE_${rifeFps}fps`,
+        tagRife,
       );
-      send('convert-status', { phase: 'rife', percent: 5, text: `Démarrage de RIFE IA (${info.fps} → ${rifeFps} i/s)…` });
+      send('convert-status', { phase: 'rife', percent: 8, text: `Démarrage de RIFE IA (${info.fps} → ${rifeFps} i/s)…` });
       const rifeEta = makeEtaTracker();
       const outInfo = await interpolateWithRife({
-        inputPath: info.path,
+        inputPath: rifeInputPath,
         outputPath: finalOutputPath,
         targetFps: rifeFps,
         comfyDir: comfy.getComfyDir(),
+        noAudio,
         onProgress: (frame, total) => {
-          const pct = Math.min(99, Math.max(5, Math.round((frame / Math.max(1, total)) * 95)));
+          const pct = Math.min(99, Math.max(8, Math.round((frame / Math.max(1, total)) * 92)));
           const eta = rifeEta(frame, total);
           send('convert-status', { phase: 'rife', percent: pct, text: `RIFE IA (${rifeFps} i/s) : image ${frame} / ${total}${eta ? ` · ${eta}` : ''}` });
         },
@@ -605,8 +621,9 @@ ipcMain.handle('start-convert', async (_ev, req) => {
 
       let bgLayerPath = null;
       let bodyLayerPath = null;
-      let targetW = info.width;
-      let targetH = info.height;
+      const initDims = resolveTargetDims(info, req.target);
+      let targetW = initDims.width;
+      let targetH = initDims.height;
 
       if (sameBgBody) {
         const [s, e] = nextRange();
@@ -757,7 +774,8 @@ ipcMain.handle('start-convert', async (_ev, req) => {
         currentCanvas = nextCanvas;
       }
 
-      const tagFull = rifeFps > 0 ? `MultiZones_${rifeFps}fps` : 'MultiZones';
+      const tagBaseMz = req.target && req.target !== 'Original' ? `MultiZones_${req.target}` : 'MultiZones';
+      const tagFull = rifeFps > 0 ? `${tagBaseMz}_${rifeFps}fps` : tagBaseMz;
       const finalOutputPath = buildOutputPath(
         info.path,
         req.sameFolder ? path.dirname(info.path) : (req.outputDir || DEFAULT_OUTPUT_DIR),
@@ -767,7 +785,7 @@ ipcMain.handle('start-convert', async (_ev, req) => {
       let outInfo;
       if (rifeFps > 0) {
         const preRife = path.join(workDir, 'mz_pre_rife.mp4');
-        await remuxWithAudio(currentCanvas, info, preRife);
+        await remuxWithAudio(currentCanvas, info, preRife, noAudio);
         send('convert-status', { phase: 'rife', percent: 91, text: 'Libération VRAM ComfyUI avant RIFE IA…' });
         try { await comfy.freeMemory(); } catch {}
         outInfo = await interpolateWithRife({
@@ -775,6 +793,7 @@ ipcMain.handle('start-convert', async (_ev, req) => {
           outputPath: finalOutputPath,
           targetFps: rifeFps,
           comfyDir: comfy.getComfyDir(),
+          noAudio,
           onProgress: (frame, total) => {
             const pct = Math.min(99, 91 + Math.round((frame / Math.max(1, total)) * 8));
             send('convert-status', { phase: 'rife', percent: pct, text: `RIFE IA (${rifeFps} i/s) : image ${frame} / ${total}…` });
@@ -783,8 +802,8 @@ ipcMain.handle('start-convert', async (_ev, req) => {
           abortSignal: abort.signal,
         });
       } else {
-        send('convert-status', { phase: 'finalize', percent: 96, text: 'Assemblage audio d’origine…' });
-        outInfo = await remuxWithAudio(currentCanvas, info, finalOutputPath);
+        send('convert-status', { phase: 'finalize', percent: 96, text: noAudio ? 'Finalisation MP4 sans son…' : 'Assemblage audio d’origine…' });
+        outInfo = await remuxWithAudio(currentCanvas, info, finalOutputPath, noAudio);
       }
 
       send('convert-status', { phase: 'done', percent: 100, text: 'Conversion Multi-Zones terminée !' });
@@ -901,7 +920,9 @@ ipcMain.handle('start-convert', async (_ev, req) => {
         : 'Finalisation MP4 (recadrage exact + piste audio d’origine)…',
     });
 
-    const tagBase = roiPlan ? 'Yeux' : req.target;
+    const tagBase = roiPlan
+      ? (req.target && req.target !== 'Original' ? `Yeux_${req.target}` : 'Yeux')
+      : req.target;
     const tagFull = rifeFps > 0 ? `${tagBase}_${rifeFps}fps` : tagBase;
     const finalOutputPath = buildOutputPath(
       info.path,
@@ -915,9 +936,10 @@ ipcMain.handle('start-convert', async (_ev, req) => {
       await finalizeVideo({
         renderedPath,
         sourceInfo: info,
-        target: effectiveTarget,
+        target: req.target,
         outputPath: preRifePath,
         roiPlan,
+        noAudio,
       });
       try { fs.unlinkSync(renderedPath); } catch {}
 
@@ -933,6 +955,7 @@ ipcMain.handle('start-convert', async (_ev, req) => {
         outputPath: finalOutputPath,
         targetFps: rifeFps,
         comfyDir: comfy.getComfyDir(),
+        noAudio,
         onProgress: (frame, total) => {
           const pct = Math.min(99, 90 + Math.round((frame / Math.max(1, total)) * 9));
           send('convert-status', { phase: 'rife', percent: pct, text: `RIFE IA (${rifeFps} i/s) : image ${frame} / ${total}…` });
@@ -944,9 +967,10 @@ ipcMain.handle('start-convert', async (_ev, req) => {
       outInfo = await finalizeVideo({
         renderedPath,
         sourceInfo: info,
-        target: effectiveTarget,
+        target: req.target,
         outputPath: finalOutputPath,
         roiPlan,
+        noAudio,
       });
       try { fs.unlinkSync(renderedPath); } catch {}
     }
