@@ -1,7 +1,7 @@
 {
   "name": "kane-dlss",
   "productName": "Kane DLSS",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Kane DLSS — Super Résolution neuronale vidéo (NVlabs Open-H3-Regenerate-2K) via ComfyUI local",
   "main": "main.cjs",
   "private": true,
