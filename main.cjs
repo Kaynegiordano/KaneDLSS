@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 
 const { ComfyEngine, COMFY_HOST, COMFY_PORT, DEFAULT_OUTPUT_DIR } = require('./comfy-engine.cjs');
@@ -29,6 +29,44 @@ const {
 let win = null;
 let activeJob = null;
 let comfy = null;
+let pendingBridgeMedia = null;
+
+const VIDEO_EXTS = new Set(['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v']);
+const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp']);
+
+function parseBridgeArgv(argv) {
+  const args = Array.isArray(argv) ? argv.slice(app.isPackaged ? 1 : 2) : [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--video' && args[i + 1] && fs.existsSync(args[i + 1])) {
+      return { kind: 'video', path: path.resolve(args[i + 1]) };
+    }
+    if ((a === '--start' || a === '--image') && args[i + 1] && fs.existsSync(args[i + 1])) {
+      return { kind: 'image', path: path.resolve(args[i + 1]) };
+    }
+    if (a && !a.startsWith('-') && fs.existsSync(a)) {
+      const ext = path.extname(a).toLowerCase();
+      if (VIDEO_EXTS.has(ext)) return { kind: 'video', path: path.resolve(a) };
+      if (IMAGE_EXTS.has(ext)) return { kind: 'image', path: path.resolve(a) };
+    }
+  }
+  return null;
+}
+
+function findKaneAppExe() {
+  const local = process.env.LOCALAPPDATA || '';
+  const candidates = [
+    path.join(local, 'Programs', 'KaneApp', 'KaneApp.exe'),
+    path.join(local, 'Programs', 'kaneapp', 'KaneApp.exe'),
+    path.join(local, 'Programs', 'Kanevas', 'Kanevas.exe'),
+  ];
+  for (const c of candidates) {
+    if (c && fs.existsSync(c)) return { exe: c, args: [] };
+  }
+  const devElectron = 'C:\\KaneOS\\KaneApp\\node_modules\\electron\\dist\\electron.exe';
+  if (fs.existsSync(devElectron)) return { exe: devElectron, args: ['C:\\KaneOS\\KaneApp'] };
+  return null;
+}
 
 function formatEta(seconds) {
   if (!Number.isFinite(seconds) || seconds <= 0) return '';
@@ -242,16 +280,28 @@ function createWindow() {
   });
 
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  win.webContents.on('did-finish-load', () => {
+    if (pendingBridgeMedia) {
+      send('bridge-media', pendingBridgeMedia);
+      pendingBridgeMedia = null;
+    }
+  });
 }
+
+pendingBridgeMedia = parseBridgeArgv(process.argv);
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_ev, argv) => {
+    const incoming = parseBridgeArgv(argv);
     if (win) {
       if (win.isMinimized()) win.restore();
       win.focus();
+      if (incoming) send('bridge-media', incoming);
+    } else if (incoming) {
+      pendingBridgeMedia = incoming;
     }
   });
 
@@ -366,6 +416,15 @@ ipcMain.handle('show-in-folder', (_ev, filePath) => {
 
 ipcMain.handle('open-file', (_ev, filePath) => {
   if (filePath && fs.existsSync(filePath)) shell.openPath(filePath);
+});
+
+ipcMain.handle('open-in-kaneapp', (_ev, filePath) => {
+  if (!filePath || !fs.existsSync(filePath)) throw new Error('Fichier vidéo introuvable.');
+  const target = findKaneAppExe();
+  if (!target) throw new Error('KaneApp est introuvable sur ce PC.');
+  const child = spawn(target.exe, [...target.args, filePath], { detached: true, stdio: 'ignore' });
+  child.unref();
+  return { ok: true };
 });
 
 ipcMain.handle('cancel-convert', async () => {

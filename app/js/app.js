@@ -191,6 +191,7 @@ function loadVideoInfo(info) {
   $('vid-after').removeAttribute('src');
   $('tab-after').disabled = true;
   $('tab-split').disabled = true;
+  $('btn-open-montage')?.classList.add('hidden');
   $('btn-open-output').classList.add('hidden');
   $('btn-show-folder').classList.add('hidden');
   $('result-banner').classList.add('hidden');
@@ -584,11 +585,40 @@ $('btn-free-vram').addEventListener('click', async () => {
 });
 
 // Open / Show output
+$('btn-open-montage')?.addEventListener('click', async () => {
+  if (!state.outputPath) return;
+  try {
+    await window.kaneDlss.openInKaneApp(state.outputPath);
+    appendLog(`[Kane DLSS] Envoyé vers Montage (KaneApp) : ${state.outputPath}`);
+  } catch (err) {
+    appendLog(`[Erreur] ${err?.message || err}`);
+  }
+});
 $('btn-open-output').addEventListener('click', () => {
   if (state.outputPath) window.kaneDlss.openFile(state.outputPath);
 });
 $('btn-show-folder').addEventListener('click', () => {
   if (state.outputPath) window.kaneDlss.showInFolder(state.outputPath);
+});
+
+// Passerelle entrante (ex. depuis KaneApp : --video ou --start)
+window.kaneDlss.onBridgeMedia?.(async payload => {
+  if (!payload?.path) return;
+  try {
+    if (payload.kind === 'video') {
+      const tab = document.querySelector('#mode-tabs .mode-tab[data-mode="enhance"]');
+      tab?.click();
+      const info = await window.kaneDlss.probeVideo(payload.path);
+      if (info) loadVideoInfo(info);
+    } else if (payload.kind === 'image') {
+      const tab = document.querySelector('#mode-tabs .mode-tab[data-mode="generate"]');
+      tab?.click();
+      const info = await window.kaneDlss.probeImage(payload.path);
+      if (info) updateGenImageSlot('first', info);
+    }
+  } catch (err) {
+    appendLog(`[Passerelle] Impossible de charger ${payload.path} : ${err?.message || err}`);
+  }
 });
 
 // Cancel
@@ -829,6 +859,7 @@ $('btn-generate').addEventListener('click', async () => {
       vidAfter.load();
       $('tab-after').disabled = false;
       $('tab-split').disabled = false;
+      $('btn-open-montage')?.classList.remove('hidden');
       $('btn-open-output').classList.remove('hidden');
       $('btn-show-folder').classList.remove('hidden');
       banner.textContent = `Terminé (FL2VA + Kane DLSS) : ${enhRes.info.width}×${enhRes.info.height} · ${enhRes.info.fps} i/s → ${enhRes.outputPath}`;
@@ -836,6 +867,7 @@ $('btn-generate').addEventListener('click', async () => {
       setView('after');
     } else {
       state.outputPath = genRes.outputPath;
+      $('btn-open-montage')?.classList.remove('hidden');
       $('btn-open-output').classList.remove('hidden');
       $('btn-show-folder').classList.remove('hidden');
       banner.textContent = `Généré (seed ${genRes.seed}) : ${genRes.info.width}×${genRes.info.height} · ${genRes.info.fps} i/s → ${genRes.outputPath}`;
@@ -902,6 +934,7 @@ $('btn-convert').addEventListener('click', async () => {
 
     $('tab-after').disabled = false;
     $('tab-split').disabled = false;
+    $('btn-open-montage')?.classList.remove('hidden');
     $('btn-open-output').classList.remove('hidden');
     $('btn-show-folder').classList.remove('hidden');
 

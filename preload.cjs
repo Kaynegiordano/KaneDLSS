@@ -18,7 +18,13 @@ contextBridge.exposeInMainWorld('kaneDlss', {
   freeVram: () => ipcRenderer.invoke('free-vram'),
   showInFolder: filePath => ipcRenderer.invoke('show-in-folder', filePath),
   openFile: filePath => ipcRenderer.invoke('open-file', filePath),
+  openInKaneApp: filePath => ipcRenderer.invoke('open-in-kaneapp', filePath),
   getPathForFile: file => webUtils.getPathForFile(file),
+  onBridgeMedia: cb => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on('bridge-media', handler);
+    return () => ipcRenderer.removeListener('bridge-media', handler);
+  },
   onStatus: cb => {
     const handler = (_ev, data) => cb(data);
     ipcRenderer.on('convert-status', handler);
