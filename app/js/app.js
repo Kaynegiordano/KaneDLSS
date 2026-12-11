@@ -77,9 +77,26 @@ function updateGpuUi(comfyOnline, gpu) {
     const pct = gpu.vramTotalMb > 0 ? Math.min(100, Math.round((gpu.vramUsedMb / gpu.vramTotalMb) * 100)) : 0;
     $('gpu-name').textContent = gpu.name.replace(/^NVIDIA GeForce\s+/i, '');
     $('gpu-vram').textContent = `${usedGb} / ${totalGb} Go · ${gpu.tempC}°C`;
-    $('gpu-fill').style.width = `${pct}%`;
+    const fill = $('gpu-fill');
+    fill.style.width = `${pct}%`;
+    fill.classList.toggle('warn', pct >= 75 && pct < 90);
+    fill.classList.toggle('danger', pct >= 90);
   }
 }
+
+const THEMES = ['dark', 'graphite', 'light'];
+function applyTheme(name) {
+  const t = THEMES.includes(name) ? name : 'dark';
+  document.body.classList.remove('theme-dark', 'theme-graphite', 'theme-light');
+  document.body.classList.add('theme-' + t);
+  try { localStorage.setItem('kanedlss.theme', t); } catch {}
+  window.kaneDlss?.setTheme?.(t);
+}
+applyTheme((() => { try { return localStorage.getItem('kanedlss.theme') || 'dark'; } catch { return 'dark'; } })());
+$('btn-theme')?.addEventListener('click', () => {
+  const cur = THEMES.find(t => document.body.classList.contains('theme-' + t)) || 'dark';
+  applyTheme(THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length]);
+});
 
 function setView(view) {
   state.view = view;
@@ -577,6 +594,22 @@ $('vid-before').addEventListener('play', () => {
 $('vid-before').addEventListener('pause', () => {
   if (state.view === 'split' && state.outputPath) $('vid-after').pause();
 });
+$('vid-before').addEventListener('seeked', () => {
+  if (state.view === 'split' && state.outputPath) $('vid-after').currentTime = $('vid-before').currentTime;
+});
+$('vid-before').addEventListener('ratechange', () => {
+  if (state.view === 'split' && state.outputPath) $('vid-after').playbackRate = $('vid-before').playbackRate;
+});
+
+$('btn-stage-pick-img')?.addEventListener('click', async () => {
+  document.querySelector('#mode-tabs .mode-tab[data-mode="generate"]')?.click();
+  const info = await window.kaneDlss.pickImage();
+  if (info) updateGenImageSlot('first', info);
+});
+$('btn-stage-pick-vid')?.addEventListener('click', () => {
+  document.querySelector('#mode-tabs .mode-tab[data-mode="enhance"]')?.click();
+  $('btn-pick-video')?.click();
+});
 
 // Free VRAM
 $('btn-free-vram').addEventListener('click', async () => {
@@ -636,6 +669,8 @@ document.querySelectorAll('#mode-tabs .mode-tab').forEach(btn => {
     document.querySelectorAll('#mode-tabs .mode-tab').forEach(b => b.classList.toggle('active', b === btn));
     $('pane-enhance').classList.toggle('hidden', state.appMode !== 'enhance');
     $('pane-generate').classList.toggle('hidden', state.appMode !== 'generate');
+    $('action-bar-enhance')?.classList.toggle('hidden', state.appMode !== 'enhance');
+    $('action-bar-generate')?.classList.toggle('hidden', state.appMode !== 'generate');
     syncRoiOverlay();
   });
 });

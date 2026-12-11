@@ -259,6 +259,12 @@ function buildOutputPath(sourcePath, outputDir, target) {
   return candidate;
 }
 
+const THEME_CHROME = {
+  dark: { color: '#13161d', symbolColor: '#c3cad6' },
+  graphite: { color: '#282b30', symbolColor: '#d0d5df' },
+  light: { color: '#f6f8fc', symbolColor: '#253142' },
+};
+
 function createWindow() {
   const iconPath = path.join(__dirname, 'app', 'icon.png');
   win = new BrowserWindow({
@@ -267,9 +273,9 @@ function createWindow() {
     minWidth: 980,
     minHeight: 680,
     title: 'Kane DLSS',
-    backgroundColor: '#111317',
+    backgroundColor: '#0e1015',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#16181d', symbolColor: '#c3cad6', height: 40 },
+    titleBarOverlay: { ...THEME_CHROME.dark, height: 42 },
     autoHideMenuBar: true,
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
@@ -288,6 +294,14 @@ function createWindow() {
     }
   });
 }
+
+ipcMain.handle('set-theme', (_ev, theme) => {
+  const c = THEME_CHROME[theme] || THEME_CHROME.dark;
+  if (win && !win.isDestroyed() && typeof win.setTitleBarOverlay === 'function') {
+    try { win.setTitleBarOverlay({ ...c, height: 42 }); } catch {}
+  }
+  return true;
+});
 
 pendingBridgeMedia = parseBridgeArgv(process.argv);
 

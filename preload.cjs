@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('kaneDlss', {
   showInFolder: filePath => ipcRenderer.invoke('show-in-folder', filePath),
   openFile: filePath => ipcRenderer.invoke('open-file', filePath),
   openInKaneApp: filePath => ipcRenderer.invoke('open-in-kaneapp', filePath),
+  setTheme: theme => ipcRenderer.invoke('set-theme', theme),
   getPathForFile: file => webUtils.getPathForFile(file),
   onBridgeMedia: cb => {
     const handler = (_ev, data) => cb(data);

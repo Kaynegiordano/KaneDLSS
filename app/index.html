@@ -33,11 +33,15 @@
         <div class="gpu-bar"><div class="gpu-fill" id="gpu-fill"></div></div>
       </div>
       <button class="btn btn-ghost" id="btn-free-vram" title="Décharger les modèles de la VRAM">Libérer VRAM</button>
+      <button class="btn btn-ghost btn-icon-only" id="btn-theme" title="Changer de thème (Obsidian / Graphite / Givre)">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
     </div>
   </header>
 
   <main class="workspace">
     <section class="panel controls-panel">
+      <div class="controls-body">
 
       <div class="tab-pane" id="pane-generate">
         <div class="control-group">
@@ -156,11 +160,6 @@
             </div>
           </div>
         </details>
-
-        <div class="action-bar">
-          <button type="button" class="btn btn-primary" id="btn-generate">Générer la vidéo (FL2VA)</button>
-          <button type="button" class="btn btn-danger hidden" id="btn-gen-cancel">Annuler</button>
-        </div>
       </div>
 
       <div class="tab-pane hidden" id="pane-enhance">
@@ -294,7 +293,7 @@
           <span><strong>Ne traiter qu’une zone (Yeux / Visage)</strong></span>
         </label>
         <div class="roi-options hidden" id="roi-options">
-          <p class="roi-hint">Tracez ou ajustez le cadre vert directement sur la vidéo <strong>Avant</strong> autour des yeux. Tout le reste de la vidéo restera intact.</p>
+          <p class="roi-hint">Tracez ou ajustez le cadre bleu directement sur la vidéo <strong>Avant</strong> autour des yeux. Tout le reste de la vidéo restera intact.</p>
           <div class="roi-meta-row">
             <button type="button" class="btn btn-secondary" id="btn-detect-eyes">Auto Yeux</button>
             <button type="button" class="btn btn-secondary" id="btn-detect-face">Auto Visage</button>
@@ -329,28 +328,9 @@
 
       <div class="control-group inline-check">
         <label class="check-label">
-          <input type="checkbox" id="chk-auto-free-vram" checked />
-          <span>Libérer la VRAM automatiquement à la fin</span>
-        </label>
-      </div>
-
-      <div class="control-group inline-check">
-        <label class="check-label">
           <input type="checkbox" id="chk-no-audio" />
           <span>Rendre sans son (muet)</span>
         </label>
-      </div>
-
-      <div class="control-group inline-check">
-        <label class="check-label">
-          <input type="checkbox" id="chk-same-folder" checked />
-          <span>Enregistrer dans le même dossier que la vidéo source</span>
-        </label>
-      </div>
-
-      <div class="control-group output-dir-row hidden" id="output-dir-row">
-        <input type="text" id="input-output-dir" readonly />
-        <button type="button" class="btn btn-secondary" id="btn-pick-out">Dossier…</button>
       </div>
 
       <details class="advanced-box">
@@ -398,11 +378,35 @@
           </div>
         </div>
       </details>
-
-      <div class="action-bar">
-        <button type="button" class="btn btn-primary" id="btn-convert" disabled>Convertir avec Kane DLSS</button>
-        <button type="button" class="btn btn-danger hidden" id="btn-cancel">Annuler</button>
       </div>
+
+      <div class="shared-options">
+        <div class="group-label">Sortie &amp; VRAM</div>
+        <label class="check-label">
+          <input type="checkbox" id="chk-auto-free-vram" checked />
+          <span>Libérer la VRAM automatiquement à la fin</span>
+        </label>
+        <label class="check-label">
+          <input type="checkbox" id="chk-same-folder" checked />
+          <span>Enregistrer dans le dossier du média source</span>
+        </label>
+        <div class="control-group output-dir-row hidden" id="output-dir-row">
+          <input type="text" id="input-output-dir" readonly />
+          <button type="button" class="btn btn-secondary" id="btn-pick-out">Dossier…</button>
+        </div>
+      </div>
+
+      </div>
+
+      <div class="controls-footer">
+        <div class="action-bar" id="action-bar-generate">
+          <button type="button" class="btn btn-primary" id="btn-generate">Générer la vidéo (FL2VA)</button>
+          <button type="button" class="btn btn-danger hidden" id="btn-gen-cancel">Annuler</button>
+        </div>
+        <div class="action-bar hidden" id="action-bar-enhance">
+          <button type="button" class="btn btn-primary" id="btn-convert" disabled>Convertir avec Kane DLSS</button>
+          <button type="button" class="btn btn-danger hidden" id="btn-cancel">Annuler</button>
+        </div>
       </div>
     </section>
 
@@ -425,6 +429,10 @@
           <div class="empty-badge">MiniMax H3 · NVlabs DLSS 5 · RIFE 60 i/s</div>
           <h2>Prêt à générer ou sublimer vos vidéos</h2>
           <p>Ajoutez une image de début/fin à gauche pour générer en FL2VA (Fill &amp; Crop, sans son), ou basculez sur <strong>Améliorer</strong> pour convertir un MP4.</p>
+          <div class="empty-actions">
+            <button type="button" class="btn btn-secondary" id="btn-stage-pick-img">Importer une image…</button>
+            <button type="button" class="btn btn-ghost" id="btn-stage-pick-vid">Choisir une vidéo…</button>
+          </div>
         </div>
 
         <div class="live-preview-slot hidden" id="live-preview-slot">
